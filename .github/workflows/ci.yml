@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Dependencias del sistema para Qt (offscreen)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Instalar
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[web,desktop,dev]"
+
+      - name: Ruff
+        run: ruff check socialcontrol tests
+
+      - name: Pytest (sin granja ni servicios reales)
+        run: pytest -m "not farm and not live" -q --timeout=120
+
+      - name: Pruebas de cumplimiento
+        run: pytest tests/compliance -q
+
+      - name: Bandit
+        run: bandit -r socialcontrol -lll -c pyproject.toml
+
+      - name: pip-audit
+        continue-on-error: true
+        run: pip-audit

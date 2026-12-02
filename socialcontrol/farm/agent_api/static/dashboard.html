@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Granja — Control remoto</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a2e; --line:#24304d; --txt:#e5e9f2; --mut:#8a97b4; --acc:#3b82f6; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  header h1 { font-size:16px; margin:0 12px 0 0; }
+  .stat { color:var(--mut); margin-right:auto; }
+  button, input, select { font:inherit; color:var(--txt); background:#1a2440; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  button { cursor:pointer; } button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); }
+  input { min-width:0; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 14px; border-bottom:1px solid var(--line); }
+  .bar label { color:var(--mut); }
+  main { display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--tile,200px),1fr)); gap:10px; padding:14px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .tile.sel { outline:2px solid var(--acc); }
+  .tile .top { display:flex; gap:6px; align-items:center; padding:6px 8px; font-size:12px; }
+  .tile .top b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--bad); flex:none; }
+  .dot.device { background:var(--ok); } .dot.unauthorized, .dot.offline { background:var(--warn); }
+  .screen { position:relative; background:#000; aspect-ratio:9/19; cursor:crosshair; }
+  .screen img { width:100%; height:100%; object-fit:contain; display:block; user-select:none; -webkit-user-drag:none; }
+  .screen .msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--mut); font-size:12px; text-align:center; padding:8px; }
+  .tile .btns { display:flex; gap:4px; padding:6px; } .tile .btns button { flex:1; padding:4px 0; font-size:12px; }
+  #log { position:fixed; right:10px; bottom:10px; max-width:420px; font-size:12px; display:flex; flex-direction:column; gap:4px; }
+  #log div { background:#0f172a; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  #log .err { border-color:var(--bad); }
+  dialog { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📱 Granja — Control remoto</h1>
+  <span class="stat" id="stat">—</span>
+  <label>Tamaño <input type="range" id="size" min="140" max="420" value="200"></label>
+  <label>Refresco <select id="rate"><option value="0">Pausa</option><option value="1500">1,5 s</option><option value="3000" selected>3 s</option><option value="6000">6 s</option></select></label>
+  <button id="reload">↻ Lista</button>
+  <button id="logout" title="Olvidar API key en este navegador">🔑</button>
+</header>
+<div class="bar">
+  <button id="selAll">Seleccionar todo</button><button id="selNone">Ninguno</button>
+  <span style="color:var(--mut)">|</span>
+  <label title="Solo acciones de mantenimiento (política de cumplimiento)">Mantenimiento:</label>
+  <button data-g="key:home">🏠 Home</button><button data-g="key:back">◀ Atrás</button>
+  <button data-g="wake">☀ Despertar</button><button data-g="screen_off">🌙 Apagar pantalla</button>
+</div>
+<div class="bar">
+  <label>Red:</label>
+  <button id="bringup" title="Pasa los dispositivos USB a ADB por red usando su IP del cable RJ45">USB → LAN</button>
+  <button id="reconnect">Reconectar guardados</button>
+  <input id="scanNet" placeholder="192.168.10.0/24 (vacío = auto)" size="22"><button id="scan">🔎 Escanear LAN</button>
+  <input id="ip" placeholder="IP del teléfono" size="14"><button id="connect">➕ Conectar IP</button>
+  <button id="restartAdb">Reiniciar ADB</button>
+</div>
+<main id="grid"></main>
+<div id="log"></div>
+<dialog id="keyDlg"><form method="dialog">
+  <p>Introduce la API key del servidor<br><small style="color:var(--mut)">En el PC de la granja: <code>python -m socialcontrol farm-agent --show-key</code></small></p>
+  <input id="keyInput" type="password" style="width:100%" autocomplete="off"><p><button class="primary" value="ok">Entrar</button></p>
+</form></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let KEY = localStorage.getItem('farmKey') || '';
+let devices = [], selected = new Set(JSON.parse(localStorage.getItem('farmSel') || '[]')), timers = {}, busy = {};
+
+function log(msg, err) {
+  const d = document.createElement('div'); d.textContent = msg; if (err) d.className = 'err';
+  $('#log').prepend(d); setTimeout(() => d.remove(), err ? 8000 : 4000);
+}
+async function askKey() {
+  $('#keyInput').value = ''; $('#keyDlg').showModal();
+  await new Promise(r => $('#keyDlg').addEventListener('close', r, { once: true }));
+  KEY = $('#keyInput').value.trim(); localStorage.setItem('farmKey', KEY);
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { 'X-API-Key': KEY, ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) } });
+  if (res.status === 401) { await askKey(); return api(path, opts); }
+  if (!res.ok) { let d = res.statusText; try { d = (await res.json()).detail; } catch {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
+  return res;
+}
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json());
+
+async function loadDevices() {
+  try {
+    const data = await (await api('/api/devices?enrich=true')).json();
+    devices = data.devices;
+    $('#stat').textContent = `${data.online} en línea / ${data.total} detectados · ${selected.size} seleccionados`;
+    render();
+  } catch (e) { log('Error listando: ' + e.message, true); }
+}
+function saveSel() { localStorage.setItem('farmSel', JSON.stringify([...selected])); $('#stat').textContent = $('#stat').textContent.replace(/· \d+ sel/, `· ${selected.size} sel`); }
+
+function render() {
+  const grid = $('#grid'); grid.innerHTML = '';
+  Object.values(timers).forEach(clearTimeout); timers = {};
+  for (const d of devices) {
+    const t = document.createElement('div'); t.className = 'tile' + (selected.has(d.serial) ? ' sel' : '');
+    const name = d.alias || d.model || d.serial;
+    t.innerHTML = `<div class="top"><span class="dot ${esc(d.state.replace(' ', ''))}"></span><input type="checkbox" ${selected.has(d.serial) ? 'checked' : ''}>
+      <b title="${esc(d.serial)}">${esc(name)}</b><span>${d.transport === 'tcp' ? '🔌LAN' : 'USB'}${d.battery != null ? ' · ' + d.battery + '%' : ''}</span></div>
+      <div class="screen"><img alt=""><div class="msg">${d.state === 'device' ? 'Cargando…' : 'Estado: ' + esc(d.state) + (d.state === 'unauthorized' ? '<br>Acepta la depuración USB en el teléfono' : '')}</div></div>
+      <div class="btns"><button data-k="back">◀</button><button data-k="home">●</button><button data-k="recents">▢</button><button data-k="power">⏻</button></div>`;
+    t.querySelector('input').onchange = e => { e.target.checked ? selected.add(d.serial) : selected.delete(d.serial); t.classList.toggle('sel', e.target.checked); saveSel(); };
+    t.querySelectorAll('[data-k]').forEach(b => b.onclick = () => post(`/api/devices/${encodeURIComponent(d.serial)}/key`, { key: b.dataset.k }).catch(e => log(e.message, true)));
+    grid.appendChild(t);
+    if (d.state === 'device') { attachScreen(t, d); refreshShot(t, d); }
+  }
+}
+function attachScreen(t, d) {
+  const scr = t.querySelector('.screen'); let start = null;
+  scr.onpointerdown = e => { start = { x: e.offsetX, y: e.offsetY, t: Date.now() }; };
+  scr.onpointerup = e => {
+    if (!start) return; const r = scr.getBoundingClientRect(), img = scr.querySelector('img');
+    const box = contentBox(img, r); const n = (x, y) => [Math.min(1, Math.max(0, (x - box.x) / box.w)), Math.min(1, Math.max(0, (y - box.y) / box.h))];
+    const [x1, y1] = n(start.x, start.y), [x2, y2] = n(e.offsetX, e.offsetY);
+    const moved = Math.hypot(e.offsetX - start.x, e.offsetY - start.y) > 10; start = null;
+    const action = moved ? 'swipe' : 'tap';
+    const params = moved ? { x1, y1, x2, y2, duration_ms: 300, normalized: true } : { x: x1, y: y1, normalized: true };
+    const p = post(`/api/devices/${encodeURIComponent(d.serial)}/${action}`, params);
+    p.then(() => setTimeout(() => refreshShot(t, d, true), 400)).catch(err => log(err.message, true));
+  };
+}
+function contentBox(img, r) { // área real de la imagen dentro de object-fit:contain
+  const iw = img.naturalWidth || 9, ih = img.naturalHeight || 19, s = Math.min(r.width / iw, r.height / ih);
+  return { w: iw * s, h: ih * s, x: (r.width - iw * s) / 2, y: (r.height - ih * s) / 2 };
+}
+async function refreshShot(t, d, once) {
+  clearTimeout(timers[d.serial]);
+  if (!document.body.contains(t)) return;
+  if (!busy[d.serial]) {
+    busy[d.serial] = true;
+    try {
+      const w = Math.min(720, Math.round(parseInt($('#size').value) * devicePixelRatio));
+      const blob = await (await api(`/api/devices/${encodeURIComponent(d.serial)}/screenshot?width=${w}`)).blob();
+      const img = t.querySelector('img'), old = img.src; img.src = URL.createObjectURL(blob); if (old) URL.revokeObjectURL(old);
+      t.querySelector('.msg').style.display = 'none';
+    } catch (e) { const m = t.querySelector('.msg'); m.style.display = ''; m.textContent = e.message; }
+    busy[d.serial] = false;
+  }
+  const rate = parseInt($('#rate').value);
+  if (!once && rate && document.visibilityState === 'visible') timers[d.serial] = setTimeout(() => refreshShot(t, d), rate);
+}
+function targets() { return selected.size ? [...selected] : null; }
+async function group(action, params) {
+  try { const r = await post('/api/broadcast', { action, serials: targets(), params }); log(`${action}: ${r.ok} OK, ${r.failed} con error`, r.failed > 0); }
+  catch (e) { log(e.message, true); }
+}
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const [a, k] = b.dataset.g.split(':'); group(a, k ? { key: k } : {}); });
+$('#selAll').onclick = () => { devices.filter(d => d.state === 'device').forEach(d => selected.add(d.serial)); saveSel(); render(); };
+$('#selNone').onclick = () => { selected.clear(); saveSel(); render(); };
+$('#reload').onclick = loadDevices;
+$('#size').oninput = e => document.documentElement.style.setProperty('--tile', e.target.value + 'px');
+$('#rate').onchange = render;
+$('#logout').onclick = () => { localStorage.removeItem('farmKey'); KEY = ''; askKey().then(loadDevices); };
+async function net(label, fn) { log(label + '…'); try { const r = await fn(); log(label + ': ' + JSON.stringify(r).slice(0, 300)); loadDevices(); } catch (e) { log(label + ': ' + e.message, true); } }
+$('#bringup').onclick = () => net('USB → LAN', () => post('/api/devices/bringup', {}));
+$('#reconnect').onclick = () => net('Reconectar', () => post('/api/devices/reconnect'));
+$('#scan').onclick = () => net('Escaneo', () => post('/api/devices/scan', $('#scanNet').value ? { networks: [$('#scanNet').value] } : {}));
+$('#connect').onclick = () => $('#ip').value && net('Conectar', () => post('/api/devices/connect', { ip: $('#ip').value }));
+$('#restartAdb').onclick = () => net('Reiniciar ADB', () => post('/api/adb/restart'));
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && render());
+
+(async () => { if (!KEY) await askKey(); loadDevices(); setInterval(loadDevices, 30000); })();
+</script>
+</body>
+</html>

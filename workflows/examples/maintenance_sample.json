@@ -1,0 +1,81 @@
+{
+  "flow_id": "maintenance_sample",
+  "name": "Ejemplo grabado desde el Inspector",
+  "description": "Flujo grabado automáticamente desde Inspector para general01",
+  "target_app": "general01",
+  "created_at": "2026-08-21 00:17:26",
+  "steps": [
+    {
+      "step_id": "1",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(566, 1674)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (566, 1674)"
+    },
+    {
+      "step_id": "2",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(553, 595)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (553, 595)"
+    },
+    {
+      "step_id": "3",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(298, 354)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (298, 354)"
+    },
+    {
+      "step_id": "4",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(226, 830)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (226, 830)"
+    },
+    {
+      "step_id": "5",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(921, 389)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (921, 389)"
+    },
+    {
+      "step_id": "6",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(442, 624)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (442, 624)"
+    },
+    {
+      "step_id": "7",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(472, 1632)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (472, 1632)"
+    },
+    {
+      "step_id": "8",
+      "action_type": "CLICK_ELEMENT",
+      "target_selector": "(524, 1113)",
+      "target_value": "",
+      "timeout_s": 5.0,
+      "optional": false,
+      "description": "Clic en (524, 1113)"
+    }
+  ]
+}

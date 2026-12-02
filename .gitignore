@@ -1,0 +1,69 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# --- Secretos y configuración local ---
+.env
+.env.*
+!.env.example
+config.json
+secrets/
+*credentials*.json
+token*.json
+*.pem
+*.key
+keys/
+adbkey*
+
+# --- Datos locales ---
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+backups/
+media_store/
+exports/
+logs/
+*.log
+latest_models.json
+!config/latest_models.json
+farm_devices.json
+device_names.json
+
+# --- Binarios de terceros ---
+vendor/
+scrcpy*/
+!scripts/**
+*.apk
+*.xapk
+
+# --- Documentos y hojas de cálculo (pueden contener datos de clientes) ---
+*.xlsx
+*.xls
+*.csv
+*.docx
+*.pdf
+!tests/fixtures/**
+
+# --- Capturas y temporales ---
+screenshots/
+inspector_*.png
+scratch/
+flow_dump_temp.xml
+
+# --- Herramientas ---
+.claude/settings.local.json
+.idea/
+.vscode/
